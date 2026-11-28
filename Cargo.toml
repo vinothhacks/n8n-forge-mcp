@@ -58,6 +58,7 @@ async-trait = "0.1"
 # HTTP, URL & transport
 reqwest = { version = "0.13", default-features = false, features = ["rustls", "charset", "http2", "json", "query", "stream"] }
 http = "1"
+httparse = "1.10"
 bytes = "1"
 url = { version = "2.4", features = ["serde"] }
 percent-encoding = "2"

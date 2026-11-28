@@ -4,7 +4,7 @@
 
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use n8n_mcp_server::prompts::{build_guidance_prompts, render_guidance_prompt};
 use n8n_mcp_server::resources::{build_resource_templates, read_n8n_resource};
@@ -13,6 +13,8 @@ use n8n_policy::PolicyMode;
 use n8n_types::{EnvironmentKind, SecretValue};
 use rmcp::model::GetPromptRequestParams;
 use serde_json::{Value, json};
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::net::TcpStream;
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
@@ -850,4 +852,91 @@ async fn u11_u18_side_effect_simulation_guard_rbac_concealment_supply_chain_agen
     );
 
     gw.shutdown().await;
+}
+
+#[tokio::test]
+async fn http_gateway_validates_request_framing() {
+    let upstream = MockServer::start().await;
+    let state = build_test_app_state(
+        "staging",
+        &upstream.uri(),
+        EnvironmentKind::Staging,
+        PolicyMode::ProductionGuarded,
+        false,
+    );
+    let token = uuid::Uuid::new_v4().to_string();
+    let bind = "127.0.0.1:0".parse().unwrap();
+    let mut config = HttpGatewayConfig::loopback(bind, Some(SecretValue::new(&token)));
+    config.max_body_bytes = usize::MAX;
+    let gateway = HttpGatewayHandle::start(N8nMcpServer::new(state), config)
+        .await
+        .unwrap();
+    let addr = gateway.local_addr();
+
+    let body = r#"{"jsonrpc":"2.0","id":1,"method":"ping"}"#;
+    let length = body.len();
+    let request_start = format!("POST /mcp HTTP/1.1\r\nAuthorization: Bearer {token}\r\n");
+    let valid_headers = format!("Host: {addr}\r\nContent-Length: {length}");
+    // A header that reaches the limit without a delimiter must be rejected immediately.
+    let mut incomplete_head = format!("{request_start}{valid_headers}\r\nX-Padding: ").into_bytes();
+    incomplete_head.resize(32 * 1024, b'x');
+    let cases = [
+        (format!("{valid_headers}\r\nContent-Length: {length}"), 400),
+        (
+            format!("{valid_headers}\r\nTransfer-Encoding: chunked"),
+            400,
+        ),
+        (format!("{valid_headers}\r\nhOsT: {addr}"), 400),
+        (format!("Host: {addr}\r\nContent-Length: +{length}"), 400),
+        (
+            format!("Host: {addr}\r\nContent-Length: {}", length + 1),
+            400,
+        ),
+        (
+            format!("Host: {addr}\r\nContent-Length: {}", length - 1),
+            400,
+        ),
+        (format!("Host: {addr}\r\nContent-Length: 4194305"), 413),
+        (
+            format!("Host: localhost:invalid\r\nContent-Length: {length}"),
+            403,
+        ),
+        (
+            format!("Host: localhost:+8080\r\nContent-Length: {length}"),
+            403,
+        ),
+        (
+            format!("Host: [localhost]\r\nContent-Length: {length}"),
+            403,
+        ),
+        (format!("Host: [::1]:8080\r\nContent-Length: {length}"), 200),
+        (valid_headers, 200),
+    ];
+    let requests = cases.into_iter().map(|(headers, status)| {
+        (
+            format!("{request_start}{headers}\r\n\r\n{body}").into_bytes(),
+            status,
+        )
+    });
+    for (request, status) in requests.chain([(incomplete_head, 431)]) {
+        let response = tokio::time::timeout(Duration::from_secs(5), async {
+            let mut stream = TcpStream::connect(addr).await.unwrap();
+            stream.write_all(&request).await.unwrap();
+            stream.shutdown().await.unwrap();
+            let mut status_line = String::new();
+            BufReader::new(stream)
+                .read_line(&mut status_line)
+                .await
+                .unwrap_or_else(|err| panic!("expected HTTP {status} response: {err}"));
+            status_line
+        })
+        .await
+        .expect("gateway response");
+        assert!(
+            response.starts_with(&format!("HTTP/1.1 {status} ")),
+            "expected HTTP {status}, got {response:?}"
+        );
+    }
+
+    gateway.shutdown().await;
 }
