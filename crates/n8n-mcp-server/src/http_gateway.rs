@@ -1,7 +1,8 @@
-use std::collections::BTreeMap;
-use std::net::SocketAddr;
+use std::net::{Ipv6Addr, SocketAddr};
 use std::sync::Arc;
+use std::time::Duration;
 
+use http::uri::Authority;
 use n8n_types::{N8nError, N8nResult, RiskLevel, SecretValue, redact_json_value};
 use rmcp::model::{GetPromptRequestParams, JsonObject};
 use serde::{Deserialize, Serialize};
@@ -9,12 +10,15 @@ use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::oneshot;
+use tokio::time::{Instant, timeout_at};
 
 use crate::server::N8nMcpServer;
 
 /// Hard 4 MiB request payload ceiling for the optional localhost HTTP MCP gateway.
 pub const MAX_HTTP_GATEWAY_BODY_BYTES: usize = 4 * 1024 * 1024;
 const MAX_HTTP_HEADER_BYTES: usize = 32 * 1024;
+const MAX_HTTP_HEADERS: usize = 128;
+const HTTP_READ_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// Configuration for the optional authenticated localhost HTTP MCP gateway.
 #[derive(Debug, Clone)]
@@ -188,16 +192,25 @@ async fn handle_connection(
 ) -> Result<(), std::io::Error> {
     let mut buf = Vec::with_capacity(4096);
     let mut temp = [0u8; 4096];
-    let header_end = loop {
-        let n = stream.read(&mut temp).await?;
+    let read_deadline = Instant::now() + HTTP_READ_TIMEOUT;
+    let body_start = loop {
+        let n = timeout_at(read_deadline, stream.read(&mut temp)).await??;
         if n == 0 {
             return Ok(());
         }
+        // Include up to three bytes from the previous read for a split delimiter.
+        let scan_start = buf.len().saturating_sub(3);
         buf.extend_from_slice(&temp[..n]);
-        if let Some(pos) = find_header_end(&buf) {
-            break pos;
+        let body_start = buf[scan_start..]
+            .windows(4)
+            .position(|window| window == b"\r\n\r\n")
+            .map(|offset| scan_start + offset + 4);
+        if let Some(start) = body_start
+            && start <= MAX_HTTP_HEADER_BYTES
+        {
+            break start;
         }
-        if buf.len() > MAX_HTTP_HEADER_BYTES {
+        if buf.len() >= MAX_HTTP_HEADER_BYTES {
             write_http_json(
                 &mut stream,
                 431,
@@ -209,22 +222,17 @@ async fn handle_connection(
         }
     };
 
-    let header_str = String::from_utf8_lossy(&buf[..header_end]);
-    let mut lines = header_str.split("\r\n");
-    let request_line = lines.next().unwrap_or_default();
-    let mut parts = request_line.split_whitespace();
-    let method = parts.next().unwrap_or_default();
-    let path = parts.next().unwrap_or_default();
-
-    let mut headers = BTreeMap::new();
-    for line in lines {
-        if let Some((k, v)) = line.split_once(':') {
-            headers.insert(k.trim().to_ascii_lowercase(), v.trim().to_owned());
+    let mut headers = [httparse::EMPTY_HEADER; MAX_HTTP_HEADERS];
+    let request = match parse_request_head(&buf[..body_start], &mut headers) {
+        Ok(head) => head,
+        Err(message) => {
+            write_http_json(&mut stream, 400, "Bad Request", &json!({"error": message})).await?;
+            return Ok(());
         }
-    }
+    };
 
     // 1. Validate Host header (DNS rebinding protection)
-    let Some(host_val) = headers.get("host") else {
+    let Some(host_val) = request.host else {
         write_http_json(
             &mut stream,
             400,
@@ -246,7 +254,7 @@ async fn handle_connection(
     }
 
     // 2. Validate Origin header when present (CSRF / browser origin protection)
-    if let Some(origin) = headers.get("origin")
+    if let Some(origin) = request.origin
         && !config
             .allowed_origins
             .iter()
@@ -276,8 +284,8 @@ async fn handle_connection(
             return Ok(());
         }
     };
-    let supplied_bearer = headers
-        .get("authorization")
+    let supplied_bearer = request
+        .authorization
         .and_then(|v| {
             v.strip_prefix("Bearer ")
                 .or_else(|| v.strip_prefix("bearer "))
@@ -304,11 +312,11 @@ async fn handle_connection(
         return Ok(());
     }
 
-    if method == "GET" && path == "/healthz" {
+    if request.method == "GET" && request.path == "/healthz" {
         write_http_json(&mut stream, 200, "OK", &json!({"status": "ok"})).await?;
         return Ok(());
     }
-    if method != "POST" || (path != "/mcp" && path != "/") {
+    if request.method != "POST" || (request.path != "/mcp" && request.path != "/") {
         write_http_json(
             &mut stream,
             405,
@@ -320,43 +328,36 @@ async fn handle_connection(
     }
 
     // 4. Enforce 4 MiB body limit
-    let content_length = headers
-        .get("content-length")
-        .and_then(|v| v.parse::<usize>().ok())
-        .unwrap_or(0);
-    if content_length > config.max_body_bytes {
+    let max_body_bytes = config.max_body_bytes.min(MAX_HTTP_GATEWAY_BODY_BYTES);
+    if request.content_length > max_body_bytes {
         write_http_json(
             &mut stream,
             413,
             "Payload Too Large",
-            &json!({"error": format!("request body exceeds {} bytes limit", config.max_body_bytes)}),
+            &json!({"error": format!("request body exceeds {max_body_bytes} bytes limit")}),
         )
         .await?;
         return Ok(());
     }
 
-    let body_start = header_end + 4;
-    let mut body = buf[body_start..].to_vec();
-    while body.len() < content_length {
-        let to_read = (content_length - body.len()).min(temp.len());
-        let n = stream.read(&mut temp[..to_read]).await?;
+    let body_end = body_start + request.content_length;
+    while buf.len() < body_end {
+        let to_read = (body_end - buf.len()).min(temp.len());
+        let n = timeout_at(read_deadline, stream.read(&mut temp[..to_read])).await??;
         if n == 0 {
-            break;
-        }
-        body.extend_from_slice(&temp[..n]);
-        if body.len() > config.max_body_bytes {
             write_http_json(
                 &mut stream,
-                413,
-                "Payload Too Large",
-                &json!({"error": "request body exceeds maximum allowed size"}),
+                400,
+                "Bad Request",
+                &json!({"error": "request body ended before Content-Length"}),
             )
             .await?;
             return Ok(());
         }
+        buf.extend_from_slice(&temp[..n]);
     }
 
-    let rpc_req: JsonRpcRequest = match serde_json::from_slice(&body) {
+    let rpc_req: JsonRpcRequest = match serde_json::from_slice(&buf[body_start..body_end]) {
         Ok(req) => req,
         Err(err) => {
             let resp = JsonRpcResponse {
@@ -471,25 +472,83 @@ async fn dispatch_mcp_jsonrpc(
     }
 }
 
-fn find_header_end(buf: &[u8]) -> Option<usize> {
-    buf.windows(4).position(|w| w == b"\r\n\r\n")
+struct RequestHead<'a> {
+    method: &'a str,
+    path: &'a str,
+    host: Option<&'a str>,
+    origin: Option<&'a str>,
+    authorization: Option<&'a str>,
+    content_length: usize,
+}
+
+fn parse_request_head<'a>(
+    head: &'a [u8],
+    headers: &mut [httparse::Header<'a>],
+) -> Result<RequestHead<'a>, &'static str> {
+    let mut request = httparse::Request::new(headers);
+    if request.parse(head) != Ok(httparse::Status::Complete(head.len())) {
+        return Err("invalid HTTP request headers");
+    }
+
+    let single_header = |name: &str| {
+        let mut values = request
+            .headers
+            .iter()
+            .filter(|header| header.name.eq_ignore_ascii_case(name));
+        let value = values.next();
+        if values.next().is_some() {
+            return Err("duplicate request header");
+        }
+        value
+            .map(|header| std::str::from_utf8(header.value).map_err(|_| "invalid request header"))
+            .transpose()
+    };
+
+    if single_header("transfer-encoding")?.is_some() {
+        return Err("Transfer-Encoding is unsupported");
+    }
+    let content_length = match single_header("content-length")? {
+        Some(value) if value.bytes().all(|byte| byte.is_ascii_digit()) => value
+            .parse::<usize>()
+            .map_err(|_| "invalid Content-Length")?,
+        Some(_) => return Err("invalid Content-Length"),
+        None => 0,
+    };
+    Ok(RequestHead {
+        method: request.method.ok_or("missing request method")?,
+        path: request.path.ok_or("missing request path")?,
+        host: single_header("host")?,
+        origin: single_header("origin")?,
+        authorization: single_header("authorization")?,
+        content_length,
+    })
 }
 
 fn is_allowed_host(host_header: &str, allowed_hosts: &[String]) -> bool {
-    let bare = if let Some(rest) = host_header.strip_prefix('[') {
-        rest.split_once(']')
-            .map_or(host_header, |(inside, _)| inside)
-            .to_owned()
-    } else {
-        host_header
-            .split_once(':')
-            .map_or(host_header, |(h, _)| h)
-            .to_owned()
+    let Ok(authority) = host_header.parse::<Authority>() else {
+        return false;
     };
+    if host_header.contains('@') {
+        return false;
+    }
+    let host = authority.host();
+    let port_suffix = &host_header[host.len()..];
+    if host.is_empty()
+        || (!port_suffix.is_empty()
+            && !port_suffix.strip_prefix(':').is_some_and(|port| {
+                port.bytes().all(|byte| byte.is_ascii_digit()) && authority.port().is_some()
+            }))
+    {
+        return false;
+    }
+    let bare = host.trim_start_matches('[').trim_end_matches(']');
+    if bare != host && bare.parse::<Ipv6Addr>().is_err() {
+        return false;
+    }
 
     allowed_hosts.iter().any(|allowed| {
         let trimmed_allowed = allowed.trim_start_matches('[').trim_end_matches(']');
-        trimmed_allowed.eq_ignore_ascii_case(&bare) || allowed.eq_ignore_ascii_case(host_header)
+        trimmed_allowed.eq_ignore_ascii_case(bare) || allowed.eq_ignore_ascii_case(host_header)
     })
 }
 
