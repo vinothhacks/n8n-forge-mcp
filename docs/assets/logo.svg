@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-labelledby="title description">
+  <title id="title">n8n-forge-mcp logo</title>
+  <desc id="description">A branching workflow crosses a diamond-shaped approval step, marked with a check.</desc>
+  <rect x="12" y="12" width="488" height="488" rx="115" fill="#171b30" stroke="#626a93" stroke-width="8"/>
+<path d="M95 254H170M342 254h62M130 254v-98h51M367 254v98h37" fill="none" stroke="#ffb38a" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="95" cy="254" r="22" fill="#171b30" stroke="#ffb38a" stroke-width="14"/>
+<circle cx="182" cy="156" r="19" fill="#ffb38a"/>
+<circle cx="405" cy="254" r="22" fill="#171b30" stroke="#8deac4" stroke-width="14"/>
+<circle cx="405" cy="352" r="19" fill="#ffb38a"/>
+<path d="M242 159q14-13 28 0l82 81q13 14 0 28l-82 81q-14 13-28 0l-82-81q-13-14 0-28z" fill="#282644" stroke="#b1b7ff" stroke-width="14"/>
+<path d="m218 254 25 25 51-54" fill="none" stroke="#8deac4" stroke-width="17" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
