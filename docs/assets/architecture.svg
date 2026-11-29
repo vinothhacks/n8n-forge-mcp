@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1000" viewBox="0 0 1600 1000" role="img" aria-labelledby="title description">
+  <title id="title">Architecture of n8n-forge-mcp</title>
+  <desc id="description">A client makes tool calls to the local Rust server. Policy and capability checks gate actions. Graph validation uses the bundled catalog. The vault stores snapshots and journal entries. Remote routes use the documented Public API or optional Native MCP.</desc>
+
+<defs>
+  <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse"><path d="M0 0l10 5-10 5z" fill="#b1b7ff"/></marker>
+  <marker id="arrow-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse"><path d="M0 0l10 5-10 5z" fill="#8deac4"/></marker>
+</defs><rect x="0" y="0" width="1600" height="1000" rx="27" fill="#111426" /><rect x="1" y="1" width="1598" height="998" rx="26" fill="none" stroke="#3c4765" stroke-width="2" />
+<text x="70" y="73" font-family="Inter, Segoe UI, sans-serif" font-size="34" font-weight="700" fill="#b1b7ff" letter-spacing="3.5">n8n-forge-mcp</text>
+<text x="70" y="145" font-family="Inter, Segoe UI, sans-serif" font-size="62" font-weight="730" fill="#f5f5f7">Where a workflow edit runs</text>
+<text x="73" y="194" font-family="Inter, Segoe UI, sans-serif" font-size="34" font-weight="500" fill="#bdc7df">The local server owns policy, validation, and route selection.</text>
+<rect x="530" y="229" width="540" height="76" rx="17" fill="#1a2038" stroke="#3c4765" stroke-width="2" />
+<g transform="translate(567 245)"><rect x="0" y="0" width="56" height="46" rx="9" fill="none" stroke="#b1b7ff" stroke-width="2" /><path d="m12 15 9 8-9 8m16 0h15" fill="none" stroke="#b1b7ff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" /></g>
+<text x="648" y="279" font-family="Inter, Segoe UI, sans-serif" font-size="39" font-weight="650" fill="#f5f5f7">MCP client</text>
+<path d="M800 306V374" fill="none" stroke="#b1b7ff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<text x="830" y="348" font-family="Inter, Segoe UI, sans-serif" font-size="34" font-weight="500" fill="#bdc7df">Tool calls · stdio / loopback HTTP</text>
+<rect x="62" y="374" width="1476" height="389" rx="25" fill="#14192e" stroke="#3c4765" stroke-width="2" />
+<rect x="91" y="402" width="1418" height="89" rx="16" fill="#1a2038" stroke="#3c4765" stroke-width="2" />
+<text x="123" y="457" font-family="Inter, Segoe UI, sans-serif" font-size="40" font-weight="700" fill="#f5f5f7">n8n-mcp-server</text>
+<text x="1469" y="453" font-family="Inter, Segoe UI, sans-serif" font-size="33" font-weight="600" fill="#b1b7ff" text-anchor="end">Local Rust workspace</text>
+<path d="M800 492v27H310m490 0h490" fill="none" stroke="#3c4765" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M310 519v34" fill="none" stroke="#b1b7ff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/><path d="M800 492v61" fill="none" stroke="#b1b7ff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/><path d="M1290 519v34" fill="none" stroke="#b1b7ff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<text x="336" y="547" font-family="Inter, Segoe UI, sans-serif" font-size="30" fill="#bdc7df">Authorize</text>
+<text x="826" y="547" font-family="Inter, Segoe UI, sans-serif" font-size="30" fill="#bdc7df">Validate</text>
+<text x="1316" y="547" font-family="Inter, Segoe UI, sans-serif" font-size="30" fill="#bdc7df">Persist</text>
+<path d="M560 558v162m480-162v162" fill="none" stroke="#3c4765" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+<g transform="translate(119 560)"><path d="M26 0l25 24-25 24L1 24z" fill="none" stroke="#ffb38a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" /><path d="m15 24 7 7 14-14" fill="none" stroke="#ffb38a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" /></g><text x="189" y="597" font-family="Inter, Segoe UI, sans-serif" font-size="38" font-weight="680" fill="#f5f5f7">Policy &amp; routes</text><text x="119" y="649" font-family="Inter, Segoe UI, sans-serif" font-size="32" font-weight="650" fill="#ffb38a">n8n-policy + n8n-capability</text><text x="119" y="687" font-family="Inter, Segoe UI, sans-serif" font-size="31" font-weight="500" fill="#bdc7df">Scopes and approvals</text>
+<g transform="translate(594 560)"><path d="M8 23h21m0 0L47 7M29 23l18 16" fill="none" stroke="#b1b7ff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" /><circle cx="8" cy="23" r="7" fill="#1a2038" stroke="#b1b7ff" stroke-width="3"/><circle cx="47" cy="7" r="7" fill="#1a2038" stroke="#b1b7ff" stroke-width="3"/><circle cx="47" cy="39" r="7" fill="#1a2038" stroke="#b1b7ff" stroke-width="3"/></g><text x="664" y="597" font-family="Inter, Segoe UI, sans-serif" font-size="38" font-weight="680" fill="#f5f5f7">Graph &amp; catalog</text><text x="594" y="649" font-family="Inter, Segoe UI, sans-serif" font-size="32" font-weight="650" fill="#b1b7ff">n8n-graph + n8n-validator</text><text x="594" y="687" font-family="Inter, Segoe UI, sans-serif" font-size="31" font-weight="500" fill="#bdc7df">n8n-catalog-db · SQLite FTS5</text>
+<g transform="translate(1079 560)"><rect x="4" y="19" width="46" height="33" rx="7" fill="none" stroke="#8deac4" stroke-width="2" /><path d="M14 19v-6a13 13 0 0 1 26 0v6m-13 13v8" fill="none" stroke="#8deac4" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" /></g><text x="1149" y="597" font-family="Inter, Segoe UI, sans-serif" font-size="38" font-weight="680" fill="#f5f5f7">Local vault</text><text x="1079" y="649" font-family="Inter, Segoe UI, sans-serif" font-size="32" font-weight="650" fill="#8deac4">n8n-state-vault</text><text x="1079" y="687" font-family="Inter, Segoe UI, sans-serif" font-size="31" font-weight="500" fill="#bdc7df">Snapshots and journal</text>
+<text x="800" y="736" font-family="Inter, Segoe UI, sans-serif" font-size="34" font-weight="600" fill="#bdc7df" text-anchor="middle">Test and audit paths · n8n-test-harness + n8n-audit</text>
+<path d="M353 765v77" fill="none" stroke="#b1b7ff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/><path d="M1247 765v77" fill="none" stroke="#b1b7ff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)" stroke-dasharray="9 9"/>
+<text x="377" y="814" font-family="Inter, Segoe UI, sans-serif" font-size="33" font-weight="650" fill="#b1b7ff">REST · n8n-api-client</text>
+<text x="1222" y="814" font-family="Inter, Segoe UI, sans-serif" font-size="33" font-weight="650" fill="#b1b7ff" text-anchor="end">Optional · n8n-mcp-bridge</text>
+<rect x="62" y="844" width="724" height="103" rx="17" fill="#1a2038" stroke="#3c4765" stroke-width="2" /><rect x="814" y="844" width="724" height="103" rx="17" fill="#1a2038" stroke="#3c4765" stroke-width="2" />
+<text x="97" y="890" font-family="Inter, Segoe UI, sans-serif" font-size="37" font-weight="700" fill="#f5f5f7">n8n Public API</text><text x="97" y="927" font-family="Consolas, monospace" font-size="34" font-weight="520" fill="#bdc7df">/api/v1</text>
+<text x="849" y="890" font-family="Inter, Segoe UI, sans-serif" font-size="37" font-weight="700" fill="#f5f5f7">n8n Instance-Level Native MCP</text><text x="849" y="927" font-family="Consolas, monospace" font-size="34" font-weight="520" fill="#bdc7df">/mcp-server/http</text>
+
+</svg>
